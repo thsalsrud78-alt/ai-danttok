@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI 단톡방</title>
+<meta name="theme-color" content="#E2511C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI 단톡방">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#17171A,#f1efec);--mut:light-dark(#6b6b72,#a3a19d);--line:light-dark(#e7e4df,#2b2b2b);--soft:light-dark(#f3f1ee,#1f1f1f);--acc:#E2511C;--acc2:light-dark(#B83F0E,#ff8a5c);--me:light-dark(#D2491A,#c8501f)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,-apple-system,sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);color:#fff;border-radius:999px;padding:0 18px;min-height:44px;font-weight:600}
+.ghost{border:1px solid var(--line);border-radius:999px;padding:0 14px;min-height:40px}
+.note{color:var(--mut);font-size:14px;margin:12px 16px}
+.tag{display:inline-block;font-size:11px;font-weight:600;border-radius:6px;padding:0 6px;margin-inline-start:6px;vertical-align:1px;color:#fff}
+.tag.claude{background:#C96442}.tag.gpt{background:#10A37F}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#shell{display:flex;flex-direction:column;height:100dvh}
+.top{display:flex;align-items:center;gap:10px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:19px;margin-right:auto}
+.brand i{font-style:normal;color:var(--acc)}
+#keyState{font-size:13px;color:var(--mut)}
+#app{flex:1;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);min-height:0}
+#list{border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+#chat{display:flex;flex-direction:column;min-height:0;position:relative}
+@media(max-width:819px){#app{grid-template-columns:minmax(0,1fr)}#chat{display:none}#app.in #list{display:none}#app.in #chat{display:flex}}
+@media(min-width:820px){#back{display:none}}
+</style>
+<div id="shell">
+<header class="top"><span class="brand">AI <i>단톡방</i></span><span id="keyState"></span><button id="keyBtn" class="ghost">API 키</button></header>
+<main id="app">
+
+<style>
+.lhead{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}
+.lhead h1{font-size:22px;margin:0;line-height:1.1}
+.room{display:flex;gap:12px;align-items:center;width:100%;text-align:start;padding:12px 16px;border-bottom:1px solid var(--line)}
+.room.on{background:var(--soft)}
+.avs{display:flex;flex:none;width:52px}
+.avs i,.cast i,.av{font-style:normal;color:#fff;font-weight:700;display:grid;place-items:center;border-radius:50%}
+.avs i{width:26px;height:26px;font-size:12px;margin-inline-end:-10px;border:2px solid var(--bg)}
+.rt{flex:1;display:flex;flex-direction:column}
+.rt b{font-size:16px}
+.rt small{color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room time{font-size:12px;color:var(--mut);flex:none}
+.tpls{display:grid;gap:10px;padding:8px 16px 16px}
+.tpl{text-align:start;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tpl b{font-size:16px}.tpl span{font-size:14px;color:var(--mut)}.tpl em{font-style:normal;font-size:13px;color:var(--acc2)}
+#where{margin-top:auto;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+</style>
+<section id="list" aria-label="대화방 목록">
+ <div class="lhead"><h1>대화방</h1><button id="newBtn" class="pri">새 방</button></div>
+ <div id="rooms"></div>
+ <p id="where" class="note">방과 대화는 이 기기 브라우저에 저장돼요. 다른 기기로 옮길 때는 API 키 화면의 백업을 쓰세요.</p>
+</section>
+
+<style>
+.chead{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+#back{font-size:28px;line-height:1;min-width:44px;min-height:44px}
+.ctitle{flex:1;display:flex;flex-direction:column}
+.ctitle b{font-size:17px;line-height:1.25}
+.ctitle span{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cast{display:flex;gap:8px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);align-items:center}
+.cast small{flex:none;font-size:12px;color:var(--mut)}
+.cast button{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 4px;min-height:40px;font-size:14px}
+.cast i{width:30px;height:30px;font-size:13px}
+#msgs{flex:1;overflow-y:auto;padding:12px 14px}
+.msg{display:flex;gap:8px;margin:12px 0;max-width:min(620px,90%);align-items:flex-start}
+.msg.me{margin-inline-start:auto;justify-content:flex-end}
+.av{flex:none;width:36px;height:36px;font-size:15px}
+.bb{background:var(--soft);border-radius:4px 18px 18px 18px;padding:8px 13px}
+.bb b{display:block;font-size:13px;margin-bottom:1px}
+.bb p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.me .bb{background:var(--me);color:#fff;border-radius:18px 4px 18px 18px}
+.typing p{color:var(--mut)}
+.typing p::after{content:"…";animation:blink 1s steps(2) infinite}
+.err .bb{border:1px solid var(--acc2)}
+.errbox{border:1px solid var(--acc2);border-radius:14px;padding:10px 12px;margin:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.errbox p{margin:0;flex:1 1 14em;font-size:14px;color:var(--acc2)}
+@keyframes blink{50%{opacity:0}}
+.sys{text-align:center;color:var(--mut);font-size:13px;margin:16px 0}
+.runbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.runbar label{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:6px}
+.runbar select{border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--bg);font-size:16px}
+#runBtn.stop{background:var(--ink);color:var(--bg)}
+#runInfo{font-size:13px;color:var(--acc2)}
+#compose{display:flex;gap:8px;padding:8px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));align-items:flex-end}
+#inp{flex:1;resize:none;border:1px solid var(--line);border-radius:20px;padding:9px 14px;font-size:16px;background:var(--bg);max-height:140px}
+#empty{flex:1;overflow:auto;padding:24px}
+#empty h2{font-size:clamp(26px,4vw,40px);line-height:1.08;margin:0 0 8px;max-width:16em}
+#empty p{color:var(--mut);max-width:34em}
+.demo{border:1px solid var(--line);border-radius:18px;padding:6px 14px;margin-top:18px;max-width:640px}
+.demo small{display:block;color:var(--mut);font-size:12px;margin-top:8px}
+#note{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:90%;display:none;z-index:50}
+</style>
+<section id="chat" aria-label="대화">
+ <div id="empty">
+  <h2>Claude와 챗GPT가 한 방에서 이야기해요</h2>
+  <p>오른쪽 위 <b>API 키</b>에 두 회사의 키를 넣고, 방을 만든 뒤 <b>대화 이어가기</b>를 누르세요. 중간에 끼어들거나 <b>@이름</b>으로 한쪽만 불러도 돼요.</p>
+  <div class="demo">
+   <div class="msg"><span class="av" style="background:#C96442">클</span><div class="bb"><b>클로드<span class="tag claude">Claude</span></b><p>문학 수업에서 학생이 끝까지 따라오게 하려면, 첫 10분에 ‘오늘 풀 수 있는 한 문제’를 먼저 보여 주는 게 좋다고 봐요. @챗GPT 어떻게 생각해요?</p></div></div>
+   <div class="msg"><span class="av" style="background:#10A37F">챗</span><div class="bb"><b>챗GPT<span class="tag gpt">ChatGPT</span></b><p>동의해요. 거기에 끝날 때 3분 O/X로 ‘오늘 확실히 아는 것’을 확인하면 성취감이 남아요.</p></div></div>
+   <div class="msg me"><div class="bb"><p>@전체 그럼 숙제는 어떻게 내면 좋을까?</p></div></div>
+   <small>예시 화면</small>
+  </div>
+ </div>
+ <header class="chead" hidden><button id="back" aria-label="방 목록으로">‹</button><div class="ctitle"><b id="rTitle"></b><span id="rTopic"></span></div><button id="setBtn" class="ghost">설정</button></header>
+ <div class="cast" id="cast" hidden></div>
+ <div id="msgs" hidden></div>
+ <div class="runbar" id="runbar" hidden><button id="runBtn" class="pri">대화 이어가기</button><label>한 번에 <select id="turnSel"></select></label><span id="runInfo"></span></div>
+ <form id="compose" hidden><textarea id="inp" rows="1" placeholder="끼어들기 · @이름 · @전체"></textarea><button class="pri">보내기</button></form>
+</section>
+</main>
+</div>
+<div id="note" role="status"></div>
+
+<style>
+dialog{border:0;border-radius:18px;padding:0;width:min(580px,calc(100vw - 16px));max-height:90dvh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{display:flex;flex-direction:column;max-height:90dvh;margin:0}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dh b{font-size:18px}.x{min-height:40px;padding:0 8px;color:var(--mut)}
+.dbody{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.dbody label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mut)}
+.dbody input,.dbody textarea,.dbody select{border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:16px;background:var(--bg);color:var(--ink)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.dbody h3{margin:6px 0 0;font-size:16px}
+.dbody p.help{margin:0;font-size:13px;color:var(--mut)}
+.dbody a{color:var(--acc2)}
+.mem{display:grid;grid-template-columns:40px minmax(0,1fr) minmax(0,8.5em) auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.mem textarea{grid-column:1/-1}
+.mem .acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
+.sw{width:36px;height:36px;border-radius:50%}
+.sm{min-height:36px;padding:0 10px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips button{border:1px solid var(--line);border-radius:999px;padding:0 12px;min-height:36px;font-size:14px}
+.danger{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.warn{color:var(--acc2);border-color:var(--acc2)}
+.df{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.prov{border-top:1.5px solid var(--ink);padding-top:10px;display:flex;flex-direction:column;gap:8px}
+.prov .line{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ok{color:#0F8A5F;font-size:14px}.bad{color:var(--acc2);font-size:14px}
+.usage{font-size:14px;color:var(--mut)}
+</style>
+<dialog id="dlg"><form id="setf">
+ <div class="dh"><b>방 설정</b><button type="button" class="x" data-close>닫기</button></div>
+ <div class="dbody">
+  <label>방 이름<input id="fTitle" maxlength="40"></label>
+  <label>대화 주제<textarea id="fTopic" rows="2" maxlength="800"></textarea></label>
+  <div class="row2">
+   <label>말하는 순서<select id="fOrder"><option value="seq">돌아가며</option><option value="rand">무작위</option></select></label>
+   <label>한 번에 말하는 길이<select id="fLen"><option>짧게</option><option>보통</option><option>길게</option></select></label>
+  </div>
+  <h3>AI 참가자</h3>
+  <p class="help">같은 AI를 역할만 바꿔 여러 명 넣어도 돼요(예: 챗GPT 찬성, 챗GPT 반대).</p>
+  <div id="fMembers"></div>
+  <div class="chips"><button type="button" data-add="claude">+ Claude 참가자</button><button type="button" data-add="gpt">+ 챗GPT 참가자</button></div>
+  <div class="danger"><button type="button" id="fCopy" class="ghost">대화 내용 복사</button><button type="button" id="fClear" class="ghost warn">대화 지우기</button><button type="button" id="fDel" class="ghost warn">방 삭제</button></div>
+ </div>
+ <div class="df"><button type="button" class="ghost" data-close>취소</button><button type="submit" class="pri">저장</button></div>
+</form></dialog>
+
+<dialog id="newdlg"><form method="dialog">
+ <div class="dh"><b>새 대화방</b><button type="button" class="x" data-close>닫기</button></div>
+ <div class="dbody" id="tplBox"></div>
+</form></dialog>
+
+<dialog id="keydlg"><form id="keyf">
+ <div class="dh"><b>API 키와 모델</b><button type="button" class="x" data-close>닫기</button></div>
+ <div class="dbody">
+  <p class="help">키는 이 기기 브라우저에만 저장되고, 각 AI 회사로만 보내져요. 휴대폰과 PC에 각각 한 번씩 넣어 주세요.</p>
+  <div class="prov">
+   <b>Claude <span class="tag claude">Anthropic</span></b>
+   <label>API 키 <input id="kClaude" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+   <label>모델 <input id="mClaude" list="lClaude" autocomplete="off"></label><datalist id="lClaude"></datalist>
+   <div class="line"><button type="button" class="ghost sm" data-test="claude">연결 확인 · 모델 목록</button><span id="tClaude"></span></div>
+   <p class="help">키 받는 곳: <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a></p>
+  </div>
+  <div class="prov">
+   <b>챗GPT <span class="tag gpt">OpenAI</span></b>
+   <label>API 키 <input id="kGpt" type="password" autocomplete="off" placeholder="sk-..."></label>
+   <label>모델 <input id="mGpt" list="lGpt" autocomplete="off"></label><datalist id="lGpt"></datalist>
+   <div class="line"><button type="button" class="ghost sm" data-test="gpt">연결 확인 · 모델 목록</button><span id="tGpt"></span></div>
+   <p class="help">키 받는 곳: <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a></p>
+  </div>
+  <div class="prov">
+   <b>이 기기에서 쓴 양</b>
+   <p class="usage" id="usage"></p>
+   <div class="line"><button type="button" class="ghost sm" id="uReset">0으로 되돌리기</button></div>
+  </div>
+  <div class="prov">
+   <b>백업 · 다른 기기로 옮기기</b>
+   <p class="help">방과 대화를 글자로 복사해 다른 기기의 이 칸에 붙여 넣고 ‘불러오기’를 누르세요. API 키는 백업에 들어가지 않아요.</p>
+   <textarea id="bk" rows="3" placeholder="여기에 백업 내용을 붙여 넣기"></textarea>
+   <div class="line"><button type="button" class="ghost sm" id="bkCopy">백업 복사</button><button type="button" class="ghost sm" id="bkLoad">불러오기</button></div>
+  </div>
+ </div>
+ <div class="df"><span id="ver" class="usage" style="margin-right:auto;align-self:center"></span><button type="button" class="ghost" data-close>취소</button><button type="submit" class="pri">저장</button></div>
+</form></dialog>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const col=c=>/^#[0-9a-fA-F]{6}$/.test(c||'')?c:'#777777';
+const clone=o=>JSON.parse(JSON.stringify(o));
+const PV={claude:{label:'Claude',color:'#C96442',def:'claude-sonnet-5-5'},gpt:{label:'ChatGPT',color:'#10A37F',def:'chat-latest'}};
+const COLORS=['#C96442','#10A37F','#1F6FEB','#B4318A','#8A6A00','#5B5BD6','#00838F','#E2511C'];
+
+/* ---------- 저장 ---------- */
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){note('저장 공간이 부족해요. 오래된 방을 지워 주세요.');return false}}};
+let CFG=LS.get('aidt.cfg',{claudeKey:'',gptKey:'',claudeModel:PV.claude.def,gptModel:PV.gpt.def});
+let USE=LS.get('aidt.usage',{claude:{in:0,out:0,n:0},gpt:{in:0,out:0,n:0}});
+let DATA=LS.get('aidt.data',{rooms:[],msgs:{}});
+if(!Array.isArray(DATA.rooms))DATA={rooms:[],msgs:{}};
+const saveData=()=>LS.set('aidt.data',DATA);
+const S={cur:null,busy:false,run:0,abort:null,typing:null};
+const cur=()=>DATA.rooms.find(r=>r.id===S.cur)||null;
+const msgsOf=id=>DATA.msgs[id]||(DATA.msgs[id]=[]);
+
+/* ---------- 방 틀 ---------- */
+const M=(provider,name,role)=>({provider,name,role});
+const TEMPLATES=[
+ {title:'클로드 × 챗GPT',topic:'요즘 학생들에게 문학 작품을 읽힌다는 것의 의미',m:[M('claude','클로드','너 자신(Anthropic의 Claude)으로서 생각을 말한다. 상대 AI와 의견이 다르면 솔직하게 말한다.'),M('gpt','챗GPT','너 자신(OpenAI의 ChatGPT)으로서 생각을 말한다. 상대 AI와 의견이 다르면 솔직하게 말한다.')]},
+ {title:'토론방',topic:'고등학생 수업 중 휴대폰 사용, 허용해야 할까?',m:[M('claude','클로드(찬성)','주제에 찬성한다. 근거와 사례를 들고, 반대 측 논리의 약점을 짚는다.'),M('gpt','챗GPT(반대)','주제에 반대한다. 현실적인 부작용과 비용을 들어 반박한다.')]},
+ {title:'수업 아이디어 회의',topic:'겨울방학 문학 수업, 학생이 끝까지 따라오게 하려면?',m:[M('claude','클로드','학군지 고등부 국어 강사의 관점으로, 현장에서 바로 쓸 수 있는 방법을 구체적으로 제안한다.'),M('gpt','챗GPT','솔직한 고등학교 2학년 학생의 입장을 대변한다. 실제로 귀찮거나 버거운 지점을 짚고, 제안이 먹힐지 평가한다.')]},
+ {title:'문제 검토실',topic:'방장이 올린 문항에 정답 시비나 오류가 없는지 따져 보자.',m:[M('claude','클로드(출제)','문항을 만든 출제위원. 정답 근거를 지문에서 찾아 방어하되, 맞는 지적은 인정하고 고칠 방법을 낸다.'),M('gpt','챗GPT(검토)','오류 탐지 전문 검토위원. 복수 정답, 근거 부족, 발문 모호함을 집요하게 찾는다.')]},
+ {title:'빈 방',topic:'',m:[],blank:true},
+];
+function tplHTML(){return'<div class="tpls">'+TEMPLATES.map((t,i)=>`<button class="tpl" data-tpl="${i}"><b>${esc(t.title)}</b><span>${esc(t.topic||'참가자와 주제를 직접 정해요')}</span>${t.m.length?`<em>${t.m.map(x=>esc(x.name)).join(' · ')}</em>`:''}</button>`).join('')+'</div>'}
+function createFrom(i){
+ const t=TEMPLATES[i];if(!t)return;$('#newdlg').close();
+ const now=Date.now();
+ const r={id:nid(),title:t.blank?'새 대화방':t.title,topic:t.topic,order:'seq',turns:6,len:'보통',members:t.m.map(x=>({id:nid(),...x,color:PV[x.provider].color})),created:now,updated:now,last:''};
+ DATA.rooms.push(r);saveData();open(r.id);if(t.blank)openSet();
+}
+
+/* ---------- 공통 ---------- */
+let noteT;
+function note(t){const n=$('#note');n.textContent=t;n.style.display='block';clearTimeout(noteT);noteT=setTimeout(()=>n.style.display='none',5000)}
+function ago(t){if(!t)return'';const s=(Date.now()-t)/1000;if(s<60)return'방금';if(s<3600)return Math.floor(s/60)+'분 전';if(s<86400)return Math.floor(s/3600)+'시간 전';const d=new Date(t);return`${d.getMonth()+1}/${d.getDate()}`}
+function keyState(){const a=!!CFG.claudeKey,b=!!CFG.gptKey;$('#keyState').textContent=a&&b?'':(a||b)?(a?'챗GPT 키 없음':'Claude 키 없음'):'키를 넣어 주세요'}
+
+/* ---------- 목록 ---------- */
+function renderRooms(){
+ const box=$('#rooms');
+ if(!DATA.rooms.length){box.innerHTML='<p class="note">아직 방이 없어요. 하나 골라 바로 시작하세요.</p>'+tplHTML();return}
+ box.innerHTML=[...DATA.rooms].sort((a,b)=>(b.updated||0)-(a.updated||0)).map(r=>`<button class="room${r.id===S.cur?' on':''}" data-id="${esc(r.id)}"><span class="avs">${r.members.slice(0,4).map(m=>`<i style="background:${col(m.color)}">${esc((m.name||'?').slice(0,1))}</i>`).join('')}</span><span class="rt"><b>${esc(r.title||'이름 없는 방')}</b><small>${esc(r.last||r.topic||'대화 없음')}</small></span><time>${esc(ago(r.updated))}</time></button>`).join('');
+}
+
+/* ---------- 대화방 ---------- */
+function open(id){
+ if(!DATA.rooms.some(r=>r.id===id))return;
+ if(location.hash!=='#r-'+id)location.hash='r-'+id;
+ $('#app').classList.add('in');
+ if(S.cur!==id){if(S.busy)stop();S.cur=id}
+ renderRooms();renderHead();renderMsgs(true);
+}
+function close(){
+ if(S.busy)stop();S.cur=null;$('#app').classList.remove('in');
+ if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+ renderRooms();renderHead();
+}
+function renderHead(){
+ const r=cur();const on=!!r;
+ $('#empty').hidden=on;
+ for(const s of['.chead','#cast','#msgs','#runbar','#compose'])$(s).hidden=!on;
+ if(!r)return;
+ $('#rTitle').textContent=r.title||'이름 없는 방';
+ $('#rTopic').textContent=r.topic?'주제 · '+r.topic:'주제 없음';
+ $('#cast').innerHTML=r.members.length?'<small>눌러서 한 마디</small>'+r.members.map(m=>`<button data-m="${esc(m.id)}"><i style="background:${col(m.color)}">${esc((m.name||'?').slice(0,1))}</i>${esc(m.name)}</button>`).join(''):'<small>설정에서 AI 참가자를 넣어 주세요</small>';
+ $('#turnSel').value=String(r.turns||6);
+ uiBusy();
+}
+function bubble(m,r){
+ const me=m.who==='me';const mem=r.members.find(x=>x.id===m.who);
+ const prov=m.provider||(mem&&mem.provider);
+ const d=document.createElement('div');d.className='msg'+(me?' me':'')+(m.typing?' typing':'')+(m.err?' err':'');
+ if(!me){const a=document.createElement('span');a.className='av';a.style.background=col(mem?mem.color:(PV[prov]||{}).color);a.textContent=(m.name||'?').slice(0,1);d.append(a)}
+ const b=document.createElement('div');b.className='bb';
+ if(!me){const n=document.createElement('b');n.textContent=m.name||'';if(PV[prov]){const t=document.createElement('span');t.className='tag '+prov;t.textContent=PV[prov].label;n.append(t)}b.append(n)}
+ const p=document.createElement('p');p.textContent=m.typing?'입력 중':m.text;b.append(p);d.append(b);return d;
+}
+function nearBottom(){const b=$('#msgs');return b.scrollHeight-b.scrollTop-b.clientHeight<120}
+function renderMsgs(force){
+ const r=cur();const box=$('#msgs');if(!r){box.replaceChildren();return}
+ const stick=force||nearBottom();const list=msgsOf(r.id);const f=document.createDocumentFragment();
+ if(!list.length&&!S.typing){const s=document.createElement('p');s.className='sys';s.textContent=r.members.length?'아직 대화가 없어요. 아래 ‘대화 이어가기’를 누르면 AI들이 이야기를 시작해요.':'설정에서 AI 참가자를 먼저 넣어 주세요.';f.append(s)}
+ for(const m of list)f.append(bubble(m,r));
+ if(S.err&&S.err.room===r.id&&!S.typing){const d=document.createElement('div');d.className='errbox';const p=document.createElement('p');p.textContent=S.err.text;const b=document.createElement('button');b.type='button';b.className='ghost sm';b.dataset.retry=S.err.mid;b.textContent='다시 시도';d.append(p,b);f.append(d)}
+ if(S.typing&&S.typing.room===r.id)f.append(bubble(S.typing,r));
+ box.replaceChildren(f);if(stick)box.scrollTop=box.scrollHeight;
+}
+function post(m){
+ msgsOf(m.room).push(m);
+ const r=DATA.rooms.find(x=>x.id===m.room);
+ if(r){r.last=(m.who==='me'?'나: ':m.name+': ')+m.text.replace(/\s+/g,' ').slice(0,60);r.updated=m.t}
+ saveData();renderMsgs();renderRooms();
+}
+
+/* ---------- AI 호출 ---------- */
+class AIError extends Error{constructor(kind,msg){super(msg||kind);this.kind=kind}}
+function hdrClaude(){return{'content-type':'application/json','x-api-key':CFG.claudeKey,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}}
+function hdrGpt(){return{'content-type':'application/json','authorization':'Bearer '+CFG.gptKey}}
+async function req(url,opt){
+ let res;
+ try{res=await fetch(url,opt)}catch(e){if(e.name==='AbortError')throw e;throw new AIError('net')}
+ const j=await res.json().catch(()=>({}));
+ if(!res.ok){const msg=(j.error&&(j.error.message||j.error.type))||('HTTP '+res.status);throw new AIError(res.status===401||res.status===403?'key':res.status===429?'limit':res.status===404||/model/i.test(msg)?'model':res.status===529||res.status>=500?'busy':'other',msg)}
+ return j;
+}
+async function callAI(provider,system,user,signal){
+ if(provider==='claude'){
+  if(!CFG.claudeKey)throw new AIError('nokey');
+  const j=await req('https://api.anthropic.com/v1/messages',{method:'POST',signal,headers:hdrClaude(),body:JSON.stringify({model:CFG.claudeModel||PV.claude.def,max_tokens:1200,system,messages:[{role:'user',content:user}]})});
+  addUse('claude',j.usage&&j.usage.input_tokens,j.usage&&j.usage.output_tokens);
+  return(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('').trim();
+ }
+ if(!CFG.gptKey)throw new AIError('nokey');
+ const j=await req('https://api.openai.com/v1/chat/completions',{method:'POST',signal,headers:hdrGpt(),body:JSON.stringify({model:CFG.gptModel||PV.gpt.def,max_completion_tokens:2000,messages:[{role:'system',content:system},{role:'user',content:user}]})});
+ addUse('gpt',j.usage&&j.usage.prompt_tokens,j.usage&&j.usage.completion_tokens);
+ const c=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+ return(typeof c==='string'?c:Array.isArray(c)?c.map(x=>x.text||'').join(''):'').trim();
+}
+function addUse(p,i,o){const u=USE[p]||(USE[p]={in:0,out:0,n:0});u.in+=i||0;u.out+=o||0;u.n++;LS.set('aidt.usage',USE)}
+function errText(e,prov){
+ const who=PV[prov]?PV[prov].label:'AI';
+ return{nokey:`${who} API 키가 없어요. 오른쪽 위 ‘API 키’에서 넣어 주세요.`,key:`${who} 키가 맞지 않거나 권한이 없어요. 키를 다시 확인해 주세요.`,limit:`${who} 사용 한도나 잔액이 부족해요. 결제·크레딧을 확인하거나 잠시 뒤 다시 해 보세요.`,model:`${who} 모델 이름을 확인해 주세요. (API 키 화면 → 연결 확인 · 모델 목록)`,busy:`${who} 서버가 바빠요. 잠시 뒤 다시 눌러 주세요.`,net:`${who}에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.`,timeout:`${who} 답이 2분 넘게 오지 않아 멈췄어요. 다시 시도해 주세요.`}[e.kind]||`${who} 오류: ${e.message}`;
+}
+function cleanText(t,name){
+ t=String(t||'').trim();
+ const n=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ t=t.replace(new RegExp('^\\s*[\\[(]?'+n+'[\\])]?\\s*[:：]\\s*'),'').replace(/^["“]+|["”]+$/g,'').trim();
+ return t;
+}
+function buildPrompt(r,m,cue){
+ const hist=msgsOf(r.id).slice(-30).map(x=>`[${x.who==='me'?'방장':x.name}] ${x.text}`).join('\n');
+ const others=r.members.filter(x=>x.id!==m.id).map(x=>`${x.name}(${PV[x.provider].label})`).join(', ');
+ const len={짧게:'1~2문장',보통:'2~4문장',길게:'4~7문장'}[r.len]||'2~4문장';
+ const system=`너는 한국어 단체 대화방의 참가자 "${m.name}"이다. 너를 움직이는 AI는 ${PV[m.provider].label}이다.
+너의 역할과 성격: ${m.role||'너 자신으로서 자유롭게 말한다.'}
+대화방 주제: ${r.topic||'자유 대화'}
+함께 있는 AI 참가자: ${others||'없음'}
+사람 참가자: 방장 1명
+
+규칙:
+- 단톡방 메시지처럼 ${len}로 쓴다. 제목, 목록 기호, 이름표, 따옴표 없이 네가 할 말만 쓴다.
+- 앞사람 말을 되풀이하지 말고 동의, 반박, 질문, 새 아이디어 가운데 하나로 대화를 앞으로 민다.
+- 다른 참가자에게 말을 걸 때는 @이름을 쓴다.
+- 네 역할에서 벗어나지 않는다.${cue?'\n- '+cue:''}`;
+ const user=`지금까지의 대화(오래된 것부터):
+${hist||'(아직 대화가 없다. 네가 주제로 첫 마디를 연다.)'}
+
+${m.name}의 다음 메시지:`;
+ return{system,user};
+}
+const TIMEOUT=120000;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let hiddenAt=0;
+function waitVisible(){return document.visibilityState!=='hidden'?Promise.resolve():new Promise(res=>{const f=()=>{if(document.visibilityState!=='hidden'){document.removeEventListener('visibilitychange',f);res()}};document.addEventListener('visibilitychange',f)})}
+async function speak(m,cue,my){
+ const r=cur();if(!r||S.run!==my)return false;
+ S.err=null;
+ S.typing={id:nid(),room:r.id,who:m.id,name:m.name,provider:m.provider,typing:true,t:Date.now()};renderMsgs();
+ const{system,user}=buildPrompt(r,m,cue);
+ let tries=0,total=0;
+ while(true){
+  await waitVisible();
+  if(S.run!==my)return false;
+  const ctl=new AbortController();S.abort=ctl;let timedOut=false;
+  const tm=setTimeout(()=>{timedOut=true;ctl.abort()},TIMEOUT);
+  const started=Date.now();total++;
+  try{
+   const raw=await callAI(m.provider,system,user,ctl.signal);
+   clearTimeout(tm);
+   if(S.run!==my)return false;
+   S.typing=null;
+   const text=cleanText(raw,m.name);
+   if(!text){S.err={room:r.id,mid:m.id,text:`${m.name}의 답이 비어 있어요. API 키 화면에서 모델을 바꿔 보세요.`};renderMsgs();return false}
+   post({id:nid(),room:r.id,who:m.id,name:m.name,provider:m.provider,text,t:Date.now()});
+   return true;
+  }catch(e){
+   clearTimeout(tm);
+   if(S.run!==my)return false;
+   if(ctl.signal.aborted&&!timedOut)return false;
+   const wasHidden=document.visibilityState==='hidden'||hiddenAt>=started;
+   const retryable=timedOut||e.kind==='net'||e.kind==='busy';
+   if(retryable&&total<6&&(wasHidden||tries<2)){
+    if(!wasHidden)tries++;
+    $('#runInfo').textContent=`${m.name} 연결이 끊겨 다시 시도하는 중…`;
+    await sleep(wasHidden?400:1500*tries);
+    continue;
+   }
+   S.typing=null;
+   S.err={room:r.id,mid:m.id,text:errText(timedOut?new AIError('timeout'):e,m.provider)};
+   renderMsgs();note(S.err.text);return false;
+  }
+ }
+}
+function mentioned(text,r){
+ if(/@전체|@all/i.test(text))return[...r.members];
+ const out=[];
+ for(const mt of text.matchAll(/@([^\s@,.!?]+)/g)){
+  const tok=mt[1].replace(/[()]/g,'');
+  const m=r.members.find(x=>{const n=(x.name||'').replace(/[\s()]/g,'');const base=n.split(/[(（]/)[0];return n&&(tok.startsWith(n)||(tok.length>=2&&(n.startsWith(tok)||tok.startsWith(base))))});
+  if(m&&!out.includes(m))out.push(m);
+ }
+ return out;
+}
+function nextSpeaker(){
+ const r=cur();if(!r||!r.members.length)return null;
+ const last=[...msgsOf(r.id)].reverse().find(m=>m.who!=='me');
+ if(last){const called=mentioned(last.text,r).filter(m=>m.id!==last.who);if(called.length===1)return called[0]}
+ const li=last?r.members.findIndex(m=>m.id===last.who):-1;
+ if(r.order==='rand'&&r.members.length>1){const c=r.members.filter((m,i)=>i!==li);return c[Math.floor(Math.random()*c.length)]}
+ return r.members[(li+1)%r.members.length];
+}
+let wl=null;
+async function lockOn(){try{if('wakeLock' in navigator&&!wl&&document.visibilityState==='visible'){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){}}
+function lockOff(){try{if(wl)wl.release()}catch(e){}wl=null}
+async function runTurns(n,pick,cue){
+ const my=++S.run;S.busy=true;S.err=null;uiBusy();lockOn();
+ for(let i=0;i<n;i++){
+  if(S.run!==my)break;
+  const m=pick(i);if(!m)break;
+  $('#runInfo').textContent=`${m.name} 차례 (${i+1}/${n})`;
+  const ok=await speak(m,cue||'',my);
+  if(!ok)break;
+ }
+ if(S.run===my){S.busy=false;S.abort=null;uiBusy();lockOff()}
+}
+function stop(){S.run++;S.busy=false;lockOff();if(S.abort){try{S.abort.abort()}catch(e){}}S.abort=null;S.typing=null;uiBusy();renderMsgs()}
+function uiBusy(){const b=$('#runBtn');b.textContent=S.busy?'멈추기':'대화 이어가기';b.classList.toggle('stop',S.busy);if(!S.busy)$('#runInfo').textContent=''}
+function ready(r){
+ const need=[...new Set(r.members.map(m=>m.provider))].filter(p=>!(p==='claude'?CFG.claudeKey:CFG.gptKey));
+ if(need.length){note(need.map(p=>PV[p].label).join(', ')+' API 키를 먼저 넣어 주세요.');openKeys();return false}
+ return true;
+}
+function send(){
+ const r=cur();const inp=$('#inp');const text=inp.value.trim();
+ if(!r||!text)return;
+ if(S.busy)stop();
+ S.err=null;inp.value='';autoH();
+ post({id:nid(),room:r.id,who:'me',name:'나',text,t:Date.now()});
+ if(!r.members.length){note('설정에서 AI 참가자를 먼저 넣어 주세요.');return}
+ if(!ready(r))return;
+ const t=mentioned(text,r);
+ if(t.length)runTurns(t.length,i=>t[i],'방금 방장이 너를 불렀다. 방장의 말에 먼저 답한다.');
+ else runTurns(1,()=>nextSpeaker(),'방금 방장(사람)이 대화에 끼어들었다. 방장의 말에 먼저 반응한다.');
+}
+function autoH(){const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,140)+'px'}
+
+/* ---------- 방 설정 ---------- */
+let draft=null;
+function openSet(){
+ const r=cur();if(!r)return;draft=clone(r);
+ $('#fTitle').value=r.title||'';$('#fTopic').value=r.topic||'';$('#fOrder').value=r.order||'seq';$('#fLen').value=r.len||'보통';
+ renderMem();
+ for(const b of[$('#fClear'),$('#fDel')])b.dataset.arm='';
+ $('#fClear').textContent='대화 지우기';$('#fDel').textContent='방 삭제';
+ $('#dlg').showModal();
+}
+function renderMem(){
+ const ms=draft.members;
+ $('#fMembers').innerHTML=ms.length?ms.map((m,i)=>`<div class="mem" data-i="${i}"><button type="button" class="sw" data-sw style="background:${col(m.color)}" aria-label="색 바꾸기"></button><input data-k="name" value="${esc(m.name)}" maxlength="16" placeholder="이름" aria-label="이름"><select data-k="provider" aria-label="어떤 AI"><option value="claude"${m.provider==='claude'?' selected':''}>Claude</option><option value="gpt"${m.provider==='gpt'?' selected':''}>챗GPT</option></select><span></span><textarea data-k="role" rows="3" maxlength="600" placeholder="역할과 성격 (예: 반대 입장, 짧고 날카롭게)" aria-label="역할">${esc(m.role)}</textarea><div class="acts"><button type="button" class="ghost sm" data-up ${i?'':'disabled'}>위로</button><button type="button" class="ghost sm" data-rm>빼기</button></div></div>`).join(''):'<p class="help">아직 참가자가 없어요. 아래에서 추가하세요.</p>';
+}
+function arm(btn,label,orig,fn){
+ if(btn.dataset.arm){btn.dataset.arm='';btn.textContent=orig;fn();return}
+ btn.dataset.arm='1';btn.textContent=label;
+ setTimeout(()=>{if(btn.dataset.arm){btn.dataset.arm='';btn.textContent=orig}},3500);
+}
+
+/* ---------- 키 설정 ---------- */
+function openKeys(){
+ $('#kClaude').value=CFG.claudeKey||'';$('#kGpt').value=CFG.gptKey||'';
+ $('#mClaude').value=CFG.claudeModel||PV.claude.def;$('#mGpt').value=CFG.gptModel||PV.gpt.def;
+ $('#tClaude').textContent='';$('#tGpt').textContent='';$('#bk').value='';
+ renderUse();if(!$('#keydlg').open)$('#keydlg').showModal();
+}
+function renderUse(){
+ const f=n=>Number(n||0).toLocaleString('ko-KR');
+ $('#usage').textContent=`Claude: ${f(USE.claude.n)}번, 입력 ${f(USE.claude.in)} · 출력 ${f(USE.claude.out)} 토큰 / 챗GPT: ${f(USE.gpt.n)}번, 입력 ${f(USE.gpt.in)} · 출력 ${f(USE.gpt.out)} 토큰. 실제 요금은 각 회사 사이트에서 확인하세요.`;
+}
+async function testProv(p){
+ const out=p==='claude'?$('#tClaude'):$('#tGpt');
+ const key=(p==='claude'?$('#kClaude'):$('#kGpt')).value.trim();
+ if(!key){out.className='bad';out.textContent='키를 먼저 넣어 주세요.';return}
+ out.className='';out.textContent='확인 중…';
+ try{
+  const j=p==='claude'
+   ?await req('https://api.anthropic.com/v1/models?limit=100',{headers:{...hdrClaude(),'x-api-key':key}})
+   :await req('https://api.openai.com/v1/models',{headers:{...hdrGpt(),authorization:'Bearer '+key}});
+  let ids=(j.data||[]).map(x=>x.id);
+  if(p==='gpt')ids=ids.filter(id=>/^(gpt|chat|o\d)/.test(id)&&!/(audio|realtime|transcribe|tts|image|embedding|search|moderation)/.test(id));
+  ids.sort().reverse();
+  (p==='claude'?$('#lClaude'):$('#lGpt')).innerHTML=ids.map(id=>`<option value="${esc(id)}">`).join('');
+  const mi=p==='claude'?$('#mClaude'):$('#mGpt');
+  const okModel=ids.includes(mi.value.trim());
+  out.className=okModel?'ok':'bad';
+  out.textContent=okModel?`연결됨 · 모델 ${ids.length}개`:`연결됨. 지금 모델 이름이 목록에 없어요. 모델 칸을 눌러 골라 주세요.`;
+ }catch(e){out.className='bad';out.textContent=errText(e,p)}
+}
+
+/* ---------- 이벤트 ---------- */
+$('#rooms').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b){open(b.dataset.id);return}const t=e.target.closest('[data-tpl]');if(t)createFrom(+t.dataset.tpl)});
+$('#tplBox').addEventListener('click',e=>{const t=e.target.closest('[data-tpl]');if(t){e.preventDefault();createFrom(+t.dataset.tpl)}});
+$('#newBtn').addEventListener('click',()=>{$('#tplBox').innerHTML=tplHTML();$('#newdlg').showModal()});
+$('#keyBtn').addEventListener('click',openKeys);
+$('#back').addEventListener('click',close);
+$('#setBtn').addEventListener('click',openSet);
+$('#cast').addEventListener('click',e=>{const b=e.target.closest('[data-m]');const r=cur();if(!b||!r)return;const m=r.members.find(x=>x.id===b.dataset.m);if(!m||!ready(r))return;if(S.busy)stop();runTurns(1,()=>m)});
+$('#runBtn').addEventListener('click',()=>{const r=cur();if(!r)return;if(S.busy){stop();return}if(!r.members.length){openSet();return}if(!ready(r))return;runTurns(r.turns||6,()=>nextSpeaker())});
+$('#turnSel').innerHTML=Array.from({length:20},(_,i)=>`<option value="${i+1}">${i+1}턴</option>`).join('');
+$('#turnSel').addEventListener('change',e=>{const r=cur();if(r){r.turns=+e.target.value;saveData()}});
+$('#compose').addEventListener('submit',e=>{e.preventDefault();send()});
+$('#inp').addEventListener('input',autoH);
+$('#inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(pointer:fine)').matches){e.preventDefault();send()}});
+document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(c)c.closest('dialog').close()});
+$('#fMembers').addEventListener('input',e=>{const row=e.target.closest('.mem');const k=e.target.dataset.k;if(row&&k)draft.members[+row.dataset.i][k]=e.target.value});
+$('#fMembers').addEventListener('change',e=>{const row=e.target.closest('.mem');if(row&&e.target.dataset.k==='provider'){const m=draft.members[+row.dataset.i];m.provider=e.target.value;m.color=PV[m.provider].color;renderMem()}});
+$('#fMembers').addEventListener('click',e=>{
+ const row=e.target.closest('.mem');if(!row)return;const i=+row.dataset.i;const ms=draft.members;
+ if(e.target.closest('[data-sw]')){ms[i].color=COLORS[(COLORS.indexOf(ms[i].color)+1)%COLORS.length];e.target.style.background=ms[i].color}
+ else if(e.target.closest('[data-rm]')){ms.splice(i,1);renderMem()}
+ else if(e.target.closest('[data-up]')&&i>0){[ms[i-1],ms[i]]=[ms[i],ms[i-1]];renderMem()}
+});
+document.querySelector('#dlg .chips').addEventListener('click',e=>{
+ const b=e.target.closest('[data-add]');if(!b)return;const p=b.dataset.add;const ms=draft.members;
+ if(ms.length>=8){note('참가자는 8명까지예요.');return}
+ let name=p==='claude'?'클로드':'챗GPT',n=name,k=2;while(ms.some(m=>m.name===n))n=name+k++;
+ ms.push({id:nid(),provider:p,name:n,role:'',color:PV[p].color});renderMem();
+});
+$('#setf').addEventListener('submit',e=>{
+ e.preventDefault();const r=cur();if(!r||!draft)return;
+ Object.assign(r,{title:$('#fTitle').value.trim()||'이름 없는 방',topic:$('#fTopic').value.trim(),order:$('#fOrder').value,len:$('#fLen').value,members:draft.members.map(m=>({...m,name:(m.name||'').trim()||'이름 없음',role:(m.role||'').trim()})),updated:Date.now()});
+ saveData();$('#dlg').close();renderRooms();renderHead();renderMsgs();
+});
+$('#fCopy').addEventListener('click',async()=>{
+ const r=cur();const txt=`[${r.title}] 주제: ${r.topic||'-'}\n\n`+msgsOf(r.id).map(m=>`${m.who==='me'?'나':m.name}: ${m.text}`).join('\n\n');
+ try{await navigator.clipboard.writeText(txt);note('대화 내용을 복사했어요.')}catch(e){note('복사가 막혀 있어요. 대화를 길게 눌러 직접 복사해 주세요.')}
+});
+$('#fClear').addEventListener('click',e=>arm(e.currentTarget,'한 번 더 누르면 지워요','대화 지우기',()=>{const r=cur();if(!r)return;if(S.busy)stop();DATA.msgs[r.id]=[];r.last='';saveData();$('#dlg').close();renderMsgs();renderRooms()}));
+$('#fDel').addEventListener('click',e=>arm(e.currentTarget,'한 번 더 누르면 삭제해요','방 삭제',()=>{const r=cur();if(!r)return;$('#dlg').close();const id=r.id;close();DATA.rooms=DATA.rooms.filter(x=>x.id!==id);delete DATA.msgs[id];saveData();renderRooms()}));
+$('#keydlg').addEventListener('click',e=>{const b=e.target.closest('[data-test]');if(b)testProv(b.dataset.test)});
+$('#keyf').addEventListener('submit',e=>{
+ e.preventDefault();
+ CFG={claudeKey:$('#kClaude').value.trim(),gptKey:$('#kGpt').value.trim(),claudeModel:$('#mClaude').value.trim()||PV.claude.def,gptModel:$('#mGpt').value.trim()||PV.gpt.def};
+ LS.set('aidt.cfg',CFG);keyState();$('#keydlg').close();note('저장했어요.');
+});
+$('#uReset').addEventListener('click',()=>{USE={claude:{in:0,out:0,n:0},gpt:{in:0,out:0,n:0}};LS.set('aidt.usage',USE);renderUse()});
+$('#bkCopy').addEventListener('click',async()=>{
+ const txt=JSON.stringify({app:'aidt',v:1,data:DATA});
+ try{await navigator.clipboard.writeText(txt);note('백업을 복사했어요. 다른 기기의 백업 칸에 붙여 넣으세요.')}catch(e){$('#bk').value=txt;$('#bk').select();note('아래 칸의 글자를 모두 복사해 주세요.')}
+});
+$('#bkLoad').addEventListener('click',()=>{
+ let j;try{j=JSON.parse($('#bk').value)}catch(e){note('백업 내용이 올바르지 않아요.');return}
+ if(!j||j.app!=='aidt'||!j.data||!Array.isArray(j.data.rooms)){note('이 앱의 백업이 아니에요.');return}
+ let add=0;
+ for(const r of j.data.rooms){const i=DATA.rooms.findIndex(x=>x.id===r.id);if(i<0){DATA.rooms.push(r);add++}else if((r.updated||0)>(DATA.rooms[i].updated||0))DATA.rooms[i]=r;
+  const inc=(j.data.msgs&&j.data.msgs[r.id])||[];const have=new Set(msgsOf(r.id).map(m=>m.id));
+  for(const m of inc)if(!have.has(m.id))msgsOf(r.id).push(m);msgsOf(r.id).sort((a,b)=>a.t-b.t)}
+ saveData();renderRooms();renderHead();renderMsgs();$('#bk').value='';note(`불러왔어요. 새 방 ${add}개.`);
+});
+$('#msgs').addEventListener('click',e=>{const b=e.target.closest('[data-retry]');const r=cur();if(!b||!r)return;const m=r.members.find(x=>x.id===b.dataset.retry);if(!m||!ready(r))return;S.err=null;runTurns(1,()=>m)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')hiddenAt=Date.now();else if(S.busy)lockOn()});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h.startsWith('r-'))open(h.slice(2));else if(S.cur)close()});
+
+/* ---------- 시작 ---------- */
+const VER='2026-12-13';$('#ver').textContent='앱 버전 '+VER;
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+keyState();renderRooms();renderHead();
+{const h=location.hash.slice(1);if(h.startsWith('r-'))open(h.slice(2))}
+if(!CFG.claudeKey&&!CFG.gptKey)setTimeout(()=>note('먼저 오른쪽 위 ‘API 키’에서 Claude와 챗GPT 키를 넣어 주세요.'),600);
+}
+</script>
+</body>
+</html>
